@@ -1,0 +1,63 @@
+# This repository is public, so anyone can open a pull request. Their code only ever runs here, with a read-only token
+# and no secrets. Never add a secret to this repository, or use pull_request_target.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # AI agents mark the files they change, and a person removes the marker after reviewing them.
+  review-markers:
+    name: Review markers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          status=0
+          git grep -nIF "FIXME""[CLAUDE]" -- . || status=$?
+          if [ "$status" -eq 0 ]; then echo "::error::Remove the markers above after reviewing."; exit 1; fi
+          if [ "$status" -gt 1 ]; then exit "$status"; fi # 1 means no matches; anything higher is a real error
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Comes with the runner. Every file that starts with a shell shebang gets checked, whatever its name.
+      - run: git grep -lIE '^#!.*(bash|/sh|env sh)' -- . | xargs shellcheck
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./gitleaks
+
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: test/gitleaks

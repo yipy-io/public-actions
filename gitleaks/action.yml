@@ -1,0 +1,7 @@
+name: gitleaks
+description: Fails if there's a secret anywhere in the repository's git history
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/scan"'

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Runs gitleaks/scan on small repositories made for the test, and checks that it passes or fails as it should.
+set -uo pipefail
+scan="$(cd "$(dirname "$0")/.." && pwd)/gitleaks/scan"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+failures=0
+
+# expect <passes|fails> <text in the output> <name>, run in the repository to scan
+expect() {
+  local output result=passes
+  output=$("$scan" 2>&1) || result=fails
+  if [ "$result" = "$1" ] && [[ $output == *"$2"* ]]; then
+    echo "ok: $3"
+  else
+    failures=$((failures + 1))
+    printf 'FAILED: %s\n  expected: %s, saying "%s"\n  got: %s\n%s\n' "$3" "$1" "$2" "$result" "$output"
+  fi
+}
+
+commit() {
+  git add --all && git commit --quiet --message "$1"
+}
+
+git init --quiet "$tmp/repo" && cd "$tmp/repo" || exit 1
+echo "hello" > file.txt
+commit "No secrets"
+expect passes "no leaks found" "no secrets"
+
+# Made up, and in two parts so that the scan of this repository doesn't find it
+echo "token = \"ghp_""x7Kq2mVw9RtB4nZc6YpL1sDf8GhJ3aQe5UoT\"" > file.txt
+commit "Add a secret"
+expect fails "leaks found" "a secret"
+
+echo "hello" > file.txt
+commit "Remove the secret"
+expect fails "leaks found" "a secret that was removed later"
+
+git clone --quiet --depth 1 "file://$tmp/repo" "$tmp/shallow" && cd "$tmp/shallow" || exit 1
+expect fails "fetch-depth: 0" "only part of the history"
+
+[ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
+echo "All passed"

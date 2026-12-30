@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Scans the full git history of the current folder for secrets, and fails if it finds one.
+#
+# Every commit counts, because a secret that was removed later is still in the history. A real one has to be replaced
+# wherever it's used. A false positive goes in the repository's .gitleaksignore, by its fingerprint, with a comment that
+# says why.
+#
+# This is the gitleaks binary, not gitleaks-action, which has its own license terms and needs a license key for
+# organizations. The download is checked against a pinned checksum. Dependabot doesn't update it: change the version and
+# the checksum together, taking the checksum of the linux_x64 file from the release's checksums file.
+set -euo pipefail
+
+version=8.30.1
+sha256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+# actions/checkout only gets the latest commit by default, and the scan would pass without having looked at the rest.
+if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+  echo "::error::gitleaks needs the full history. Set fetch-depth: 0 on actions/checkout."
+  exit 1
+fi
+
+folder=$(mktemp -d "${RUNNER_TEMP:-/tmp}/gitleaks.XXXXXX")
+archive="gitleaks_${version}_linux_x64.tar.gz"
+curl --fail --silent --show-error --location --retry 3 --output "$folder/$archive" \
+  "https://github.com/gitleaks/gitleaks/releases/download/v$version/$archive"
+echo "$sha256  $folder/$archive" | sha256sum --check --quiet -
+tar -xzf "$folder/$archive" -C "$folder" gitleaks
+
+"$folder/gitleaks" git . --redact --no-banner --verbose
