@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # AI agents mark the files they change, and a person removes the marker after reviewing them.
+  # Notes to come back to something later don't belong on main.
   review-markers:
     name: Review markers
     runs-on: ubuntu-24.04
@@ -24,11 +24,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: |
-          status=0
-          git grep -nIF "FIXME""[CLAUDE]" -- . || status=$?
-          if [ "$status" -eq 0 ]; then echo "::error::Remove the markers above after reviewing."; exit 1; fi
-          if [ "$status" -gt 1 ]; then exit "$status"; fi # 1 means no matches; anything higher is a real error
+      - uses: ./review-markers
+        with:
+          pattern: "[T]ODO|[F]IXME"
 
   shellcheck:
     name: ShellCheck
@@ -61,3 +59,4 @@ jobs:
         with:
           persist-credentials: false
       - run: test/gitleaks
+      - run: test/review_markers

@@ -16,6 +16,28 @@ Fails if there's a secret anywhere in the repository's git history.
 - uses: yipy-io/public-actions/gitleaks@<commit> # <version>
 ```
 
+## review-markers
+
+Fails if any file tracked in git has text that matches a regular expression, such as a marker for work that is
+unfinished or needs special review.
+
+```yaml
+- uses: actions/checkout@<commit> # <version>
+- uses: yipy-io/public-actions/review-markers@<commit> # <version>
+  with:
+    pattern: "[C]HECK THIS|[N]OT DONE"
+    ignore: | # optional: files and folders that only mention a marker
+      docs/conventions
+      CONTRIBUTING.md
+```
+
+`pattern` is one extended regular expression, and it's case-sensitive. Use `|` to look for more than one marker.
+
+- The workflow file gets checked too, so a plain `CHECK THIS` would match its own line. Put one letter in brackets to
+  avoid that: `[C]HECK THIS` still finds `CHECK THIS`, but doesn't match itself.
+- Escape brackets that are part of the marker: `CHECK\[ME\]`. Without the backslashes it's a different pattern, which
+  finds nothing and passes.
+
 ## Using an action
 
 Pin it to a commit, with the version in a comment, like any other action. A tag can be moved to different code, but a
