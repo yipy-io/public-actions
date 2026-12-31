@@ -1,0 +1,17 @@
+name: Review markers
+description: Fails if any file tracked in git has text that matches a regular expression
+inputs:
+  pattern:
+    description: Extended regular expression to look for. Case-sensitive.
+    required: true
+  ignore:
+    description: Files and folders to skip, one per line, from the top of the repository. Not patterns.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PATTERN: ${{ inputs.pattern }}
+        IGNORE: ${{ inputs.ignore }}
+      run: '"$GITHUB_ACTION_PATH/check"'

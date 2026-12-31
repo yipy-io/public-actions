@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Runs review-markers/check on a small repository made for the test, and checks that it passes or fails as it should.
+set -uo pipefail
+check="$(cd "$(dirname "$0")/.." && pwd)/review-markers/check"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failures=0
+
+# expect <passes|fails> <text in the output> <name> <pattern> [<paths to ignore>]
+expect() {
+  local output result=passes
+  output=$(PATTERN="$4" IGNORE="${5:-}" "$check" 2>&1) || result=fails
+  if [ "$result" = "$1" ] && [[ $output == *"$2"* ]]; then
+    echo "ok: $3"
+  else
+    failures=$((failures + 1))
+    printf 'FAILED: %s\n  expected: %s, saying "%s"\n  got: %s\n%s\n' "$3" "$1" "$2" "$result" "$output"
+  fi
+}
+
+cd "$tmp" || exit 1
+expect fails "not a git repository" "not a repository" "CHECK"
+
+git init --quiet . && mkdir docs "my notes" || exit 1
+echo "# CHECK[ME]: something" > docs/guide.md
+echo "# LATER: something" > "my notes/a.md"
+git add --all
+
+expect passes "No review markers" "no matches" "NOTHING"
+expect fails "docs/guide.md:1:" "a match" 'CHECK\[ME\]'
+expect fails "docs/guide.md:1:" "the first of two alternatives" "CHECK|NOTHING"
+expect fails "my notes/a.md:1:" "the second of two alternatives" "NOTHING|LATER"
+expect passes "No review markers" "different case" "later"
+expect fails "Set pattern" "no pattern" ""
+expect fails "fatal" "invalid pattern" "CHECK("
+
+expect fails "my notes/a.md:1:" "a match outside the ignored folder" "CHECK|LATER" "docs"
+expect passes "No review markers" "every match ignored, by file and by folder" "CHECK|LATER" $'docs/guide.md\n\n  my notes  \n'
+expect fails "docs/guide.md:1:" "blank lines ignore nothing" "CHECK" $'\n  \n'
+expect fails "docs/guide.md:1:" "patterns ignore nothing" "CHECK" "*"
+
+[ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
+echo "All passed"

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Fails if any file tracked in git has text that matches PATTERN, an extended regular expression. Searches the current
+# folder.
+#
+# IGNORE lists files and folders to skip, one per line, for the ones that only mention a marker.
+set -euo pipefail
+
+# GitHub doesn't enforce required inputs
+if [ -z "${PATTERN:-}" ]; then
+  echo "::error::Set pattern to the regular expression to look for."
+  exit 1
+fi
+
+paths=(.)
+while read -r path; do
+  # An empty path would skip every file
+  if [ -n "$path" ]; then paths+=(":(exclude,literal)$path"); fi
+done <<< "${IGNORE:-}"
+
+status=0
+git grep -nIE -e "$PATTERN" -- "${paths[@]}" || status=$?
+if [ "$status" -eq 0 ]; then echo "::error::Resolve the review markers above."; exit 1; fi
+if [ "$status" -gt 1 ]; then exit "$status"; fi # 1 means no matches; anything higher is a real error
+echo "No review markers"
